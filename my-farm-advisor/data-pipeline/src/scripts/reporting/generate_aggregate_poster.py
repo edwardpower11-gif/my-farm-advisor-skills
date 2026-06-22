@@ -250,7 +250,12 @@ def main() -> None:
         farm_weather_path(config.grower_slug, config.farm_slug),
         parse_dates=["date"],
     )
-    cdl = pd.read_csv(_cdl_csv_path())
+    cdl_path = _cdl_csv_path()
+    try:
+        cdl = pd.read_csv(cdl_path)
+    except FileNotFoundError:
+        print(f"  Warning: CDL composition file not found at {cdl_path}, skipping CDL data")
+        cdl = pd.DataFrame()
 
     hl_rows = []
     for idx, frow in fields.iterrows():

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+import time
+
 import requests
 from requests import HTTPError
 
@@ -53,6 +55,7 @@ def _download_cdl_raster(
     conus: bool = False,
     state_fips: str | None = None,
     force: bool = False,
+    max_retries: int = 1,
 ) -> Path:
     """Download one shared CDL raster and return its canonical runtime path."""
     label = _cdl_coverage_label(conus=conus, state_fips=state_fips)
@@ -63,15 +66,26 @@ def _download_cdl_raster(
 
     cdl_path.parent.mkdir(parents=True, exist_ok=True)
     url = f"https://nassgeodata.gmu.edu/nass_data_cache/byfips/CDL_{year}_{label}.tif"
-    print(f"  Downloading CDL {year} {label}...")
-    with requests.get(url, stream=True, timeout=180) as resp:
-        resp.raise_for_status()
-        with open(cdl_path, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    f.write(chunk)
-    print(f"  Downloaded CDL {year} {label}: {cdl_path}")
-    return cdl_path
+    last_error: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            print(f"  Downloading CDL {year} {label} (attempt {attempt + 1}/{max_retries})...")
+            with requests.get(url, stream=True, timeout=(5, 15)) as resp:
+                resp.raise_for_status()
+                with open(cdl_path, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                        if chunk:
+                            f.write(chunk)
+            print(f"  Downloaded CDL {year} {label}: {cdl_path}")
+            return cdl_path
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < max_retries - 1:
+                wait = 5 * (attempt + 1)
+                print(f"  Retrying CDL {year} {label} in {wait}s ({exc})")
+                time.sleep(wait)
+    print(f"  Unable to download CDL {year} {label}: {last_error}")
+    return None
 
 
 def download_cdl(year, state_fips="19"):
@@ -82,7 +96,15 @@ def download_cdl(year, state_fips="19"):
     conus_path = shared_cdl_conus_raster_path(year)
     if conus_path.exists():
         return conus_path
-    return _download_cdl_raster(year, state_fips=str(state_fips))
+    result = _download_cdl_raster(year, state_fips=str(state_fips))
+    if result is not None:
+        return result
+    conus_result = _download_cdl_raster(year, conus=True)
+    if conus_result is not None:
+        return conus_result
+    raise RuntimeError(
+        f"Unable to download CDL raster for year={year} after all attempts"
+    )
 
 
 def _target_cdl_years(
@@ -91,7 +113,7 @@ def _target_cdl_years(
 ) -> list[int]:
     years: list[int] = []
     candidate_year = latest_year
-    while candidate_year >= max(2010, latest_year - window_years - 5):
+    while candidate_year >= max(2010, latest_year - window_years + 1):
         years.append(candidate_year)
         candidate_year -= 1
     return years
@@ -299,14 +321,14 @@ def main():
                 continue
             try:
                 cdl_year_path = download_cdl(year, state_fips=state_fips)
-            except HTTPError as exc:
+            except Exception as exc:
                 response = getattr(exc, "response", None)
-                if response is not None and response.status_code == 404:
-                    print(
-                        f"  Warning: CDL {year} is not available yet for state {state_fips}; skipping"
-                    )
-                    continue
-                raise
+                status = response.status_code if response is not None else None
+                print(
+                    f"  Warning: CDL {year} not available for state {state_fips}"
+                    f" (HTTP {status or type(exc).__name__}); skipping"
+                )
+                continue
             state_frames.append(extract_crop_composition(state_fields, cdl_year_path, year=year))
         if not state_frames:
             print(f"  Warning: no CDL composition rows were available for {year}; skipping")
@@ -321,7 +343,10 @@ def main():
             break
 
     if not crop_mix_frames:
-        raise RuntimeError("No CDL years were available for download")
+        print("\n  Warning: No CDL years were available for download; skipping CDL processing")
+        empty = pd.DataFrame()
+        rotation = pd.DataFrame()
+        return (empty, rotation)
 
     # Create rotation analysis
     print("\n--- Crop Rotation ---")

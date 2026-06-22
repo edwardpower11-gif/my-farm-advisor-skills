@@ -427,7 +427,7 @@ def _render_field_poster(
 
     fw = weather[weather["field_id"] == field_id].copy()
     fw["date"] = pd.to_datetime(fw["date"])
-    fc = cdl[cdl["field_id"] == field_id].copy()
+    fc = cdl[cdl["field_id"] == field_id].copy() if not cdl.empty else pd.DataFrame()
     crop_sum = summarize_crop_history(fc, window_years=5)
     wx_row = None
     if not fw.empty:
@@ -564,7 +564,11 @@ def main() -> None:
         farm_weather_path(_DEFAULT_GROWER, _DEFAULT_FARM), parse_dates=["date"]
     )
     cdl_path = _cdl_csv_path()
-    cdl = pd.read_csv(cdl_path)
+    try:
+        cdl = pd.read_csv(cdl_path)
+    except FileNotFoundError:
+        print(f"    Warning: CDL composition file not found at {cdl_path}, skipping CDL data")
+        cdl = pd.DataFrame()
     field_slug_lookup = _field_slug_lookup()
 
     hl_rows = []

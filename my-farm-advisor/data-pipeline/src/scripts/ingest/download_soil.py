@@ -327,10 +327,14 @@ def main():
                 force=force,
             )
 
-    print(
-        f"\n✓ Downloaded {len(soil_data)} soil records for {soil_data['field_id'].nunique()} fields"
-    )
-    print(f"  Output: {farm_sample_output}")
+    if not soil_data.empty:
+        print(
+            f"\n✓ Downloaded {len(soil_data)} soil records for {soil_data['field_id'].nunique()} fields"
+        )
+        print(f"  Output: {farm_sample_output}")
+    else:
+        print("\n  No soil records found (empty result)")
+        print(f"  Output: {farm_sample_output}")
 
     return soil_data
 

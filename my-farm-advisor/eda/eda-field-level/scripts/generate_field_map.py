@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
-"""Generate a static geospatial map of all field boundaries.
+"""Generate static geospatial maps of field boundaries.
 
 Produces:
-- Static matplotlib map with county boundaries, field polygons colored by grower,
-  and centroid markers labeled with field_id.
+- Aggregate map with all fields colored by grower
+- Individual per-grower maps showing only that grower's fields
 
 Can be imported or run standalone.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
-from shapely.geometry import Point
 
 
 def _data_root() -> Path:
@@ -68,18 +65,53 @@ def load_counties() -> gpd.GeoDataFrame | None:
     return None
 
 
-def generate_field_map() -> Path:
-    """Create static map and return output path."""
-    fields = load_field_boundaries()
+def _plot_map(fields: gpd.GeoDataFrame, title: str, color: str | None = None) -> plt.Figure:
+    """Create a map figure for the given fields."""
     counties = load_counties()
+    fig, ax = plt.subplots(figsize=(12, 10))
 
-    fig, ax = plt.subplots(figsize=(16, 10))
-
-    # Plot county boundaries if available
     if counties is not None:
         counties.plot(ax=ax, color="none", edgecolor="gray", linewidth=0.5, alpha=0.6)
 
-    # Plot fields colored by grower
+    plot_color = color if color else "steelblue"
+    fields.plot(
+        ax=ax,
+        color=plot_color,
+        edgecolor="black",
+        linewidth=0.5,
+        alpha=0.7,
+    )
+
+    # Add centroid markers and labels
+    for _, row in fields.iterrows():
+        centroid = row.geometry.centroid
+        ax.plot(centroid.x, centroid.y, "k.", markersize=4)
+        label = row["field_id"].replace("osm-", "")
+        ax.annotate(
+            label,
+            (centroid.x, centroid.y),
+            fontsize=5,
+            ha="center",
+            va="bottom",
+            xytext=(0, 3),
+            textcoords="offset points",
+        )
+
+    ax.set_title(title, fontsize=14, fontweight="bold")
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
+    plt.tight_layout()
+    return fig
+
+
+def generate_aggregate_map(fields: gpd.GeoDataFrame) -> Path:
+    """Create aggregate map with all growers and return path."""
+    fig, ax = plt.subplots(figsize=(16, 10))
+    counties = load_counties()
+
+    if counties is not None:
+        counties.plot(ax=ax, color="none", edgecolor="gray", linewidth=0.5, alpha=0.6)
+
     growers = sorted(fields["grower"].unique())
     colors = sns.color_palette("Set2", n_colors=len(growers))
     color_map = dict(zip(growers, colors))
@@ -99,7 +131,6 @@ def generate_field_map() -> Path:
     for _, row in fields.iterrows():
         centroid = row.geometry.centroid
         ax.plot(centroid.x, centroid.y, "k.", markersize=4)
-        # Shorten label for readability
         label = row["field_id"].replace("osm-", "")
         ax.annotate(
             label,
@@ -115,7 +146,6 @@ def generate_field_map() -> Path:
     ax.set_xlabel("Longitude")
     ax.set_ylabel("Latitude")
 
-    # Legend
     handles = [
         plt.Rectangle((0, 0), 1, 1, facecolor=color_map[g], edgecolor="black", alpha=0.7)
         for g in growers
@@ -129,6 +159,46 @@ def generate_field_map() -> Path:
     return out_path
 
 
+def generate_per_grower_maps(fields: gpd.GeoDataFrame) -> dict[str, Path]:
+    """Create individual maps for each grower and return dict of paths."""
+    growers = sorted(fields["grower"].unique())
+    colors = sns.color_palette("Set2", n_colors=len(growers))
+    color_map = dict(zip(growers, colors))
+
+    paths: dict[str, Path] = {}
+    for grower in growers:
+        subset = fields[fields["grower"] == grower].copy()
+        title = f"{grower.replace('-', ' ').title()} — Field Boundaries"
+        fig = _plot_map(subset, title, color=color_map[grower])
+        out_path = _plots_dir() / f"field_map_{grower}.png"
+        fig.savefig(out_path, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+        paths[grower] = out_path
+        print(f"  {grower} map saved to: {out_path}")
+
+    return paths
+
+
+def generate_field_map() -> dict:
+    """Run full map generation and return all paths."""
+    fields = load_field_boundaries()
+
+    print("Generating aggregate map...")
+    aggregate_path = generate_aggregate_map(fields)
+    print(f"  Aggregate map saved to: {aggregate_path}")
+
+    print("Generating per-grower maps...")
+    per_grower_paths = generate_per_grower_maps(fields)
+
+    return {
+        "aggregate": str(aggregate_path),
+        "per_grower": {k: str(v) for k, v in per_grower_paths.items()},
+    }
+
+
 if __name__ == "__main__":
-    path = generate_field_map()
-    print(f"Field map saved to: {path}")
+    results = generate_field_map()
+    print(f"\nAggregate map: {results['aggregate']}")
+    print("Per-grower maps:")
+    for grower, path in results["per_grower"].items():
+        print(f"  {grower}: {path}")

@@ -251,11 +251,11 @@ A new field-level EDA subskill was added under `my-farm-advisor/eda/eda-field-le
 - `scripts/analyze_boundaries.py` — histogram, box plot, and Kruskal-Wallis tests for field areas
 - `scripts/analyze_weather.py` — rolling temperature, growing-season precipitation, correlation matrix, and GDD ANOVA
 - `scripts/analyze_cdl.py` — stacked crop composition bars, Shannon diversity heatmap, and chi-square rotation tests
-- `scripts/generate_field_map.py` — static geospatial map of all field boundaries
+- `scripts/generate_field_map.py` — aggregate map + 3 per-grower maps
 - `scripts/generate_assignment2_report.py` — orchestrates all analyses into a single-page HTML report
 
 **Generated outputs:**
-- 8 PNG plots (histogram, box plot, field map, rolling temp, precip bars, correlation heatmap, stacked bars, diversity heatmap)
+- 11 PNG plots (histogram, box plot, aggregate + 3 per-grower field maps, rolling temp, precip bars, correlation heatmap, stacked bars, diversity heatmap)
 - 2 text tables (boundary_stats.txt, cdl_chi2_results.txt)
 - 1 self-contained HTML report with all figures embedded as base64
 

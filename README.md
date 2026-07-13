@@ -240,3 +240,34 @@ my-farm-advisor-skills/
 | Change catalog structure | Root [`AGENTS.md`](AGENTS.md) and `scripts/validate.sh` | `bash -n scripts/validate.sh && ./scripts/validate.sh` |
 
 Keep edits focused, keep generated outputs out of Git, and route through the nearest `INDEX.md` before opening detailed workflow docs.
+
+---
+
+## Assignment #03 — Field-Season Weather & NDVI Storyline
+
+**Workflow:** `eda-field-season-dashboard` (see [`my-farm-advisor/eda/eda-field-season-dashboard/GUIDE.md`](my-farm-advisor/eda/eda-field-season-dashboard/GUIDE.md))
+
+**Selected field-year:** Field `osm-1275755429`, Grower `central-ne-grower`, Farm `central-ne-farm`, Year **2023**, Crop **Corn** (100% CDL pixel purity).
+
+**Inputs used** (from `data-pipeline` and its children):
+- Weather: `.../fields/osm-1275755429/weather/daily_weather.csv` (NASA POWER daily records, 2021–2025)
+- Sentinel NDVI: `.../fields/osm-1275755429/satellite/sentinel/2023/` (9 scene dates)
+- CDL crop-year: `.../derived/tables/central_ne_2023_cdl.csv`
+- Field boundary: `.../fields/osm-1275755429/boundary/field_boundary.geojson`
+
+**Weather metrics calculated:**
+- Daily precipitation (`PRECTOTCORR`)
+- Temperature and extremes (`T2M`, `T2M_MAX`, `T2M_MIN`)
+- Cumulative Growing Degree Days (base 10°C), restricted to the growing season (April–October)
+- Event detection: heavy rain days (>20mm), hot streaks (3+ consecutive days above 32°C), largest NDVI jump/drop between scenes
+
+**Dashboard image:** `data-pipeline/growers/central-ne-grower/farms/central-ne-farm/fields/osm-1275755429/derived/reports/field_season_dashboard_2023.png`
+
+**Event summary (JSON):** `.../derived/reports/field_season_events_2023.json`
+
+**How to rerun:**
+```bash
+export DATA_PIPELINE_DATA_ROOT=/home/coder/my-farm-advisor-runtime
+cd my-farm-advisor/data-pipeline/src/scripts/eda
+/home/coder/my-farm-advisor-runtime/data-pipeline/.venv/bin/python eda_field_season_dashboard.py
+```
